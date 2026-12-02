@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>ايقونة — متابعة العطل</title>
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#D6336C">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="العطل">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header" id="header">
+      <div class="brand">
+        <h1 id="h-title">متابعة العطل</h1>
+        <small id="h-sub">ايقونة</small>
+      </div>
+      <button class="hbtn hidden" id="btn-bell" title="الإشعارات">🔔<span class="badge hidden" id="bell-badge">0</span></button>
+      <button class="hbtn hidden" id="btn-install" title="تثبيت التطبيق">⬇</button>
+      <button class="hbtn" id="btn-theme" title="الوضع الليلي">🌙</button>
+      <button class="hbtn hidden" id="btn-logout" title="خروج">⎋</button>
+    </header>
+
+    <div class="alert-bar hidden" id="alert-bar"></div>
+
+    <main class="app-main" id="main">
+      <div class="spinner"></div>
+    </main>
+
+    <nav class="tabbar hidden" id="tabbar"><div class="inner" id="tabs"></div></nav>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script src="config.js"></script>
+  <script src="core.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+  </script>
+</body>
+</html>
