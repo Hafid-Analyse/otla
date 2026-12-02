@@ -1,5 +1,5 @@
 /* sw.js — تخزين ملفات الواجهة للفتح السريع وبدون إنترنت */
-const CACHE = 'ik-leave-v1';
+const CACHE = 'ik-leave-v2';
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'core.js', 'api.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

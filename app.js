@@ -74,27 +74,34 @@
   };
 
   /* ---------------- التشغيل ---------------- */
-  function start() {
+  function start(fresh) {
     if (!API.getToken()) return renderLogin();
-    try {
-      var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (cached) { S.data = cached; renderApp(); }
-    } catch (e) {}
-    refresh(true);
-    setInterval(function () { if (!document.hidden && !$('ov')) refresh(false); }, (window.APP_CONFIG.REFRESH_SECONDS || 60) * 1000);
+    if (fresh) setData(fresh);
+    else {
+      try {
+        var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+        if (cached) { S.data = cached; renderApp(); }
+      } catch (e) {}
+      refresh(true);
+    }
+    // المسيّر فقط يتحدّث دورياً (رد خفيف إن لم يتغير شيء)، والعامل عند العودة للتطبيق
+    setInterval(function () { if (!document.hidden && !$('ov') && S.data && S.data.role === 'manager') refresh(false); }, (window.APP_CONFIG.REFRESH_SECONDS || 60) * 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(false); });
+  }
+
+  function setData(d) {
+    if (!d || d.same) return;
+    S.data = d;
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch (e) {}
+    renderApp();
   }
 
   function refresh(showErrors) {
     if (S.busy) return Promise.resolve();
     S.busy = true;
     var sp = null;
-    if (S.data) { sp = document.createElement('div'); sp.className = 'spinner refreshing'; document.body.appendChild(sp); }
-    return API.call('bootstrap').then(function (d) {
-      S.data = d;
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch (e) {}
-      renderApp();
-    }).catch(function (err) {
+    if (S.data && showErrors) { sp = document.createElement('div'); sp.className = 'spinner refreshing'; document.body.appendChild(sp); }
+    return API.call('bootstrap', S.data ? S.data.ver : '').then(setData).catch(function (err) {
       if (err.auth) { API.setToken(''); localStorage.removeItem(CACHE_KEY); return renderLogin('انتهت الجلسة، أدخل رمزك من جديد'); }
       if (!S.data) main.innerHTML = '<div class="card center"><p class="msg err">' + esc(err.message) + '</p><button class="btn btn-primary mt" id="retry">إعادة المحاولة</button></div>';
       if ($('retry')) $('retry').onclick = function () { refresh(true); };
@@ -125,8 +132,7 @@
       $('btn-login').disabled = true; $('btn-login').textContent = 'جارٍ الدخول...';
       API.call('login', code).then(function (r) {
         if (!r.success) throw new Error(r.message);
-        main.innerHTML = '<div class="spinner"></div>';
-        start();
+        start(r.data);
       }).catch(function (e) {
         $('login-msg').textContent = e.message; $('login-msg').classList.remove('hidden');
         $('btn-login').disabled = false; $('btn-login').textContent = 'دخول';
@@ -154,6 +160,11 @@
     if (!S.tab || !list.some(function (t) { return t[0] === S.tab; })) S.tab = list[0][0];
 
     var count = isM ? d.unread : d.unseen;
+    var attention = isM ? d.requests.filter(function (q) { return q.status === 'قيد الانتظار'; }).length : d.unseen;
+    document.title = (attention ? '(' + attention + ') ' : '') + 'ايقونة — متابعة العطل';
+    try {
+      if (navigator.setAppBadge) attention ? navigator.setAppBadge(attention) : navigator.clearAppBadge();
+    } catch (e) {}
     $('bell-badge').textContent = count;
     $('bell-badge').classList.toggle('hidden', !count);
     $('btn-bell').onclick = function () { go(isM ? 'requests' : 'history'); };
@@ -193,9 +204,14 @@
   function go(tab) {
     S.tab = tab;
     var d = S.data;
-    if (tab === 'requests' && d.unread) { d.unread = 0; API.call('markRequestsRead').catch(function () {}); }
+    if (tab === 'requests' && d.unread) {
+      d.unread = 0;
+      d.requests.forEach(function (q) { q.readByManager = true; });
+      API.call('markRequestsRead').catch(function () {});
+    }
     if (tab === 'history' && d.unseen) {
       d.unseen = 0;
+      setTimeout(function () { d.requests.forEach(function (q) { q.readByWorker = true; }); }, 4000);
       API.call('markRepliesSeen').catch(function () {});
     }
     renderApp();
@@ -373,7 +389,7 @@
       toast('تم إرسال الطلب ' + r.id + ' ✓');
       S.form = { type: '', reason: '', start: '', days: 1 };
       S.tab = 'history';
-      return refresh(true);
+      setData(r.data);
     }).catch(function (e) {
       toast(e.message); btn.disabled = false; btn.textContent = 'إرسال الطلب';
     });
@@ -406,7 +422,7 @@
         b.disabled = true;
         API.call('cancelRequest', b.dataset.id).then(function (r) {
           if (!r.success) throw new Error(r.message);
-          toast('تم إلغاء الطلب'); return refresh(true);
+          toast('تم إلغاء الطلب'); setData(r.data);
         }).catch(function (e) { toast(e.message); b.disabled = false; });
       };
     });
@@ -534,8 +550,8 @@
             if (!confirm(status + ' — ' + q.workerName + '؟')) return;
             Array.prototype.forEach.call(body.querySelectorAll('.btn-row .btn'), function (x) { x.disabled = true; });
             API.call('respondRequest', id, status, $('r-note').value.trim()).then(function (r) {
-              if (!r.success) throw new Error(r.message);
-              closeModal(); toast('تم: ' + status); return refresh(true);
+              if (!r.success) { if (r.data) setData(r.data); throw new Error(r.message); }
+              closeModal(); toast('تم: ' + status); setData(r.data);
             }).catch(function (e) {
               toast(e.message, 4000);
               Array.prototype.forEach.call(body.querySelectorAll('.btn-row .btn'), function (x) { x.disabled = false; });
@@ -592,7 +608,7 @@
         var note = prompt('ملاحظة (اختيارية): مثلاً المبلغ أو رقم الوصل', '');
         if (note === null) return;
         b.disabled = true;
-        API.call('settleDone', b.dataset.id, note).then(function () { toast('تمت المعالجة ✓'); return refresh(true); })
+        API.call('settleDone', b.dataset.id, note).then(function (r) { toast('تمت المعالجة ✓'); setData(r.data); })
           .catch(function (e) { toast(e.message); b.disabled = false; });
       };
     });
